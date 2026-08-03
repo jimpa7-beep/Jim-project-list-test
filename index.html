@@ -115,8 +115,16 @@
   .fsl-category-header {
     display: flex; align-items: center; gap: 8px; margin: 16px 0 2px; font-size: 11px;
     letter-spacing: 0.12em; text-transform: uppercase; color: var(--pen-green); font-weight: 700;
+    width: 100%; background: none; border: none; padding: 4px 0; cursor: pointer; font-family: inherit;
+    text-align: left;
   }
-  .fsl-category-header::before, .fsl-category-header::after { content: ""; flex: 1; border-top: 1px dashed var(--line); }
+  .fsl-category-header:first-child { margin-top: 0; }
+  .fsl-category-header::before { content: ""; width: 10px; border-top: 1px dashed var(--line); flex-shrink: 0; }
+  .fsl-category-header::after { content: ""; flex: 1; border-top: 1px dashed var(--line); }
+  .fsl-category-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fsl-category-count { color: var(--ink-muted); font-weight: 500; letter-spacing: normal; text-transform: none; flex-shrink: 0; }
+  .fsl-category-chevron { flex-shrink: 0; transition: transform 0.15s; }
+  .fsl-category-header.collapsed .fsl-category-chevron { transform: rotate(-90deg); }
 
   .fsl-list { list-style: none; margin: 0; padding: 0; }
   .fsl-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -269,6 +277,22 @@ const firebaseConfig = {
 const DEFAULT_CATEGORY = "General";
 const SUGGESTED_CATEGORIES = ["Supermarket", "Pharmacy", "Butcher", "Bakery", "Farmers Market"];
 const NAME_STORAGE_KEY = "fsl-my-name";
+const COLLAPSED_STORAGE_KEY = "fsl-collapsed-categories";
+
+function loadCollapsedCategories() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(COLLAPSED_STORAGE_KEY) || "[]"));
+  } catch (e) {
+    return new Set();
+  }
+}
+function saveCollapsedCategories(set) {
+  try {
+    localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify([...set]));
+  } catch (e) {
+    /* not fatal */
+  }
+}
 
 const isConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("YOUR_");
 if (!isConfigured) {
@@ -293,6 +317,7 @@ let state = {
   myName: localStorage.getItem(NAME_STORAGE_KEY) || "",
   editingTitle: false,
   draftQty: 1,
+  collapsedCategories: loadCollapsedCategories(),
 };
 
 function uid() {
@@ -389,6 +414,16 @@ function deleteItem(id) {
 
 function clearChecked() {
   saveItems(state.items.filter((it) => !it.checked));
+}
+
+function toggleCategoryCollapse(cat) {
+  if (state.collapsedCategories.has(cat)) {
+    state.collapsedCategories.delete(cat);
+  } else {
+    state.collapsedCategories.add(cat);
+  }
+  saveCollapsedCategories(state.collapsedCategories);
+  renderList();
 }
 
 function confirmName(name) {
@@ -490,15 +525,8 @@ function groupByCategory(items) {
     if (!map.has(cat)) map.set(cat, []);
     map.get(cat).push(it);
   }
-  for (const arr of map.values()) {
-    arr.sort((a, b) => (a.checked === b.checked ? 0 : a.checked ? 1 : -1));
-  }
-  const cats = [...map.keys()].sort((a, b) => {
-    const aDone = map.get(a).every((it) => it.checked);
-    const bDone = map.get(b).every((it) => it.checked);
-    if (aDone !== bDone) return aDone ? 1 : -1;
-    return a.localeCompare(b);
-  });
+  // Categories keep a stable alphabetical order — being fully checked off no longer moves them.
+  const cats = [...map.keys()].sort((a, b) => a.localeCompare(b));
   return cats.map((cat) => ({ cat, items: map.get(cat) }));
 }
 
@@ -524,11 +552,20 @@ function renderList() {
   }
 
   container.innerHTML = grouped
-    .map(
-      ({ cat, items }) => `
+    .map(({ cat, items }) => {
+      const isCollapsed = state.collapsedCategories.has(cat);
+      const remainingInCat = items.filter((it) => !it.checked).length;
+      return `
       <div>
-        <div class="fsl-category-header"><span>${escapeHtml(cat)}</span></div>
-        <ul class="fsl-list">
+        <button type="button" class="fsl-category-header ${isCollapsed ? "collapsed" : ""}" data-action="toggle-category" data-cat="${escapeHtml(cat)}">
+          <svg class="fsl-category-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg>
+          <span class="fsl-category-name">${escapeHtml(cat)}</span>
+          <span class="fsl-category-count">${remainingInCat === 0 ? "all got" : `${remainingInCat} left`}</span>
+        </button>
+        ${
+          isCollapsed
+            ? ""
+            : `<ul class="fsl-list">
           ${items
             .map(
               (it) => `
@@ -550,10 +587,11 @@ function renderList() {
           `
             )
             .join("")}
-        </ul>
+        </ul>`
+        }
       </div>
-    `
-    )
+    `;
+    })
     .join("");
 
   // event delegation for this render pass
@@ -562,6 +600,9 @@ function renderList() {
   );
   container.querySelectorAll('[data-action="delete"]').forEach((btn) =>
     btn.addEventListener("click", () => deleteItem(btn.dataset.id))
+  );
+  container.querySelectorAll('[data-action="toggle-category"]').forEach((btn) =>
+    btn.addEventListener("click", () => toggleCategoryCollapse(btn.dataset.cat))
   );
 }
 
