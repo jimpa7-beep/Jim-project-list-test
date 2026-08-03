@@ -1,4 +1,4 @@
-const CACHE_NAME = "family-list-shell-v1";
+const CACHE_NAME = "family-list-shell-v2";
 const SHELL_FILES = ["./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -17,15 +17,23 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Cache-first for the app shell, network-first (pass-through) for everything else
-// (Firestore's own SDK handles its network calls independently.)
+// Network-first for the app shell: always fetch the latest version when online,
+// and only serve the cached copy if the network request fails (e.g. offline).
+// This means edits you push to GitHub show up on next reload without needing
+// to bump this file every time.
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   const isShellFile = SHELL_FILES.some((f) => url.pathname.endsWith(f.replace("./", "")));
 
   if (isShellFile) {
     event.respondWith(
-      caches.match(event.request).then((cached) => cached || fetch(event.request))
+      fetch(event.request)
+        .then((response) => {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          return response;
+        })
+        .catch(() => caches.match(event.request))
     );
   }
 });
