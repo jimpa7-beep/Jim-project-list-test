@@ -82,8 +82,20 @@
 
   .fsl-tear { height: 1px; border-top: 2px dashed var(--line); margin: 16px -22px 18px; }
 
-  .fsl-add-row, .fsl-add-row2 { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+  .fsl-add-row, .fsl-add-row2, .fsl-add-row3 { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
   .fsl-add-row { margin-bottom: 10px; }
+  .fsl-input-section { font-size: 12.5px; color: var(--ink-muted); }
+
+  .fsl-section-header {
+    display: flex; align-items: center; gap: 5px; margin: 10px 0 3px 6px; font-size: 10px;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); font-weight: 600;
+    background: none; border: none; padding: 3px 0; cursor: pointer; font-family: inherit; width: calc(100% - 6px);
+    text-align: left;
+  }
+  .fsl-section-header::before { content: "↳"; opacity: 0.6; font-size: 11px; }
+  .fsl-section-count { font-weight: 500; letter-spacing: normal; text-transform: none; opacity: 0.8; margin-left: auto; }
+  .fsl-section-chevron { flex-shrink: 0; transition: transform 0.15s; opacity: 0.7; }
+  .fsl-section-header.collapsed .fsl-section-chevron { transform: rotate(-90deg); }
 
   .fsl-input {
     flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 14px; background: transparent;
@@ -127,7 +139,10 @@
     flex-shrink: 0; margin-top: 2px; touch-action: none; opacity: 0.5;
   }
   .fsl-drag-handle:active { cursor: grabbing; }
-  .fsl-item.dragging { opacity: 0.55; background: var(--paper-2); border-radius: 4px; }
+  .fsl-item.dragging {
+    opacity: 0.92; background: var(--paper); border-radius: 4px; box-shadow: 0 6px 16px rgba(0,0,0,0.18);
+    touch-action: none;
+  }
 
   .fsl-log-btn {
     background: none; border: none; color: var(--pen-green); text-decoration: underline dotted; cursor: pointer;
@@ -285,6 +300,11 @@
       <div class="fsl-add-row2">
         <input id="fsl-new-category" class="fsl-input fsl-input-category" placeholder="which store? (optional)" list="fsl-category-options" maxlength="40" />
         <datalist id="fsl-category-options"></datalist>
+      </div>
+
+      <div class="fsl-add-row3">
+        <input id="fsl-new-section" class="fsl-input fsl-input-section" placeholder="which section/floor? (optional)" list="fsl-section-options" maxlength="40" />
+        <datalist id="fsl-section-options"></datalist>
         <button type="button" class="fsl-stamp-btn" id="fsl-add-btn">+ add</button>
       </div>
 
@@ -314,7 +334,7 @@
 // 1. PASTE YOUR FIREBASE CONFIG HERE (see README.md, Step 1)
 // ============================================================
 const firebaseConfig = {
-  apiKey: "AIzaSyD4Wnza9nG4KJokMCxhPo8KhfG9PZpaED0",
+apiKey: "AIzaSyD4Wnza9nG4KJokMCxhPo8KhfG9PZpaED0",
 
     authDomain: "shopping-list-68121.firebaseapp.com",
 
@@ -325,11 +345,11 @@ const firebaseConfig = {
     messagingSenderId: "638531369092",
 
     appId: "1:638531369092:web:c83e87f127e2c503732ad1"
-
 };
 
 const DEFAULT_CATEGORY = "General";
 const SUGGESTED_CATEGORIES = ["Supermarket", "Pharmacy", "Butcher", "Bakery", "Farmers Market"];
+const SUGGESTED_SECTIONS = ["Ground Floor", "Floor 1", "Floor 2", "Basement", "Frozen", "Fridge"];
 const UNIT_OPTIONS = ["", "pcs", "kg", "g", "L", "ml", "pack", "dozen", "box", "bottle"];
 const NAME_STORAGE_KEY = "fsl-my-name";
 const COLLAPSED_STORAGE_KEY = "fsl-collapsed-categories";
@@ -344,6 +364,25 @@ function loadCollapsedCategories() {
 function saveCollapsedCategories(set) {
   try {
     localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify([...set]));
+  } catch (e) {
+    /* not fatal */
+  }
+}
+
+const COLLAPSED_SECTIONS_STORAGE_KEY = "fsl-collapsed-sections";
+function sectionKey(cat, sec) {
+  return `${cat}\u0000${sec}`;
+}
+function loadCollapsedSections() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(COLLAPSED_SECTIONS_STORAGE_KEY) || "[]"));
+  } catch (e) {
+    return new Set();
+  }
+}
+function saveCollapsedSections(set) {
+  try {
+    localStorage.setItem(COLLAPSED_SECTIONS_STORAGE_KEY, JSON.stringify([...set]));
   } catch (e) {
     /* not fatal */
   }
@@ -373,6 +412,7 @@ let state = {
   editingTitle: false,
   draftQty: 1,
   collapsedCategories: loadCollapsedCategories(),
+  collapsedSections: loadCollapsedSections(),
   searchQuery: "",
 };
 
@@ -465,6 +505,7 @@ async function saveTitle(title) {
 function addItem() {
   const nameInput = document.getElementById("fsl-new-item");
   const catInput = document.getElementById("fsl-new-category");
+  const sectionInput = document.getElementById("fsl-new-section");
   const qtyInput = document.getElementById("fsl-qty-val");
   const unitSelect = document.getElementById("fsl-unit-select");
   const trimmed = nameInput.value.trim();
@@ -472,21 +513,24 @@ function addItem() {
   const qty = parseFloat(qtyInput.value) || 1;
   const unit = unitSelect.value || "";
   const category = catInput.value.trim() || DEFAULT_CATEGORY;
+  const section = sectionInput.value.trim();
   const item = {
     id: uid(),
     name: trimmed,
     qty,
     unit,
     category,
+    section,
     addedBy: state.myName || "Someone",
     checked: false,
     checkedBy: null,
   };
   saveItems([...state.items, item]);
-  logActivity("add", { name: trimmed, category });
+  logActivity("add", { name: trimmed, category, section: section || null });
   nameInput.value = "";
   qtyInput.value = "1";
   nameInput.focus();
+  // category and section fields are left as-is on purpose — the next item is often for the same store/aisle
 }
 
 function toggleItem(id) {
@@ -530,18 +574,40 @@ function toggleCategoryCollapse(cat) {
   renderList();
 }
 
-// ---------------- Drag to reorder (pointer-events based, works for touch and mouse) ----------------
-function commitReorder(cat, orderedIds) {
-  const idIndex = new Map(orderedIds.map((id, i) => [id, i]));
-  const catItems = state.items
-    .filter((it) => (it.category || DEFAULT_CATEGORY) === cat)
-    .sort((a, b) => idIndex.get(a.id) - idIndex.get(b.id));
-  let pointer = 0;
-  const rebuilt = state.items.map((it) =>
-    (it.category || DEFAULT_CATEGORY) === cat ? catItems[pointer++] : it
+function toggleSectionCollapse(cat, sec) {
+  const key = sectionKey(cat, sec);
+  if (state.collapsedSections.has(key)) {
+    state.collapsedSections.delete(key);
+  } else {
+    state.collapsedSections.add(key);
+  }
+  saveCollapsedSections(state.collapsedSections);
+  renderList();
+}
+
+// ---------------- Drag to reorder / move (pointer-events based, works for touch and mouse) ----------------
+function commitDragResult(finalCat, finalSec, orderedIds, movedId) {
+  const movedBefore = state.items.find((it) => it.id === movedId);
+  let items = state.items.map((it) =>
+    it.id === movedId ? { ...it, category: finalCat, section: finalSec || "" } : it
   );
+
+  const idIndex = new Map(orderedIds.map((id, i) => [id, i]));
+  const matchesGroup = (it) => (it.category || DEFAULT_CATEGORY) === finalCat && (it.section || "") === finalSec;
+  const groupItems = items.filter(matchesGroup).sort((a, b) => idIndex.get(a.id) - idIndex.get(b.id));
+  let pointer = 0;
+  const rebuilt = items.map((it) => (matchesGroup(it) ? groupItems[pointer++] : it));
+
   saveItems(rebuilt, { skipEmptyGuard: true });
-  logActivity("reorder", { category: cat });
+
+  const movedGroups =
+    movedBefore &&
+    ((movedBefore.category || DEFAULT_CATEGORY) !== finalCat || (movedBefore.section || "") !== finalSec);
+  if (movedGroups) {
+    logActivity("move", { name: movedBefore.name, category: finalCat, section: finalSec || null });
+  } else {
+    logActivity("reorder", { category: finalCat, section: finalSec || null });
+  }
 }
 
 function onDragPointerDown(e) {
@@ -550,8 +616,15 @@ function onDragPointerDown(e) {
   const ul = li.parentElement;
   if (!li || !ul) return;
   e.preventDefault();
-  dragState = { handle, li, ul, cat: ul.dataset.category, pointerId: e.pointerId };
+  dragState = {
+    handle,
+    li,
+    startClientY: e.clientY,
+  };
   li.classList.add("dragging");
+  li.style.position = "relative";
+  li.style.zIndex = 50;
+  li.style.transform = "translateY(0px)";
   try {
     handle.setPointerCapture(e.pointerId);
   } catch (err) {
@@ -562,36 +635,69 @@ function onDragPointerDown(e) {
   handle.addEventListener("pointercancel", onDragPointerUp);
 }
 
+function dragInsert(targetUl, li, beforeEl, visualRectBeforeMove, clientY) {
+  li.style.transform = "none";
+  targetUl.insertBefore(li, beforeEl);
+  const afterRect = li.getBoundingClientRect();
+  const compensation = visualRectBeforeMove.top - afterRect.top;
+  dragState.startClientY = clientY - compensation;
+  li.style.transform = `translateY(${compensation}px)`;
+}
+
 function onDragPointerMove(e) {
   if (!dragState) return;
-  const { li, ul } = dragState;
-  const pointerY = e.clientY;
-  const siblings = Array.from(ul.querySelectorAll(".fsl-item")).filter((el) => el !== li);
+  const { li } = dragState;
 
+  // Follow the pointer continuously, so the item always visibly tracks the finger/cursor —
+  // this is what fixes the "stuck" feeling, independent of whether a reorder swap happens.
+  const delta = e.clientY - dragState.startClientY;
+  li.style.transform = `translateY(${delta}px)`;
+
+  // Figure out which store/section list is currently under the pointer (ignoring the
+  // dragged item itself, so it doesn't block detection of what's underneath it).
+  li.style.pointerEvents = "none";
+  const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+  li.style.pointerEvents = "";
+  const targetUl = targetEl ? targetEl.closest("ul.fsl-list") : null;
+  if (!targetUl) return; // pointer is over a header, gap, or a collapsed group — keep following, don't reorder yet
+
+  const liRect = li.getBoundingClientRect();
+  const liCenter = liRect.top + liRect.height / 2;
+  const siblings = Array.from(targetUl.querySelectorAll(".fsl-item")).filter((el) => el !== li);
+
+  let placed = false;
   for (const sib of siblings) {
     const rect = sib.getBoundingClientRect();
     const midpoint = rect.top + rect.height / 2;
-    const liIsAfterSib = !!(li.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_PRECEDING);
-    if (pointerY < midpoint && liIsAfterSib) {
-      ul.insertBefore(li, sib);
-      break;
-    } else if (pointerY > midpoint && !liIsAfterSib) {
-      ul.insertBefore(li, sib.nextSibling);
+    if (liCenter < midpoint) {
+      dragInsert(targetUl, li, sib, liRect, e.clientY);
+      placed = true;
       break;
     }
+  }
+  if (!placed) {
+    dragInsert(targetUl, li, null, liRect, e.clientY);
   }
 }
 
 function onDragPointerUp(e) {
   if (!dragState) return;
-  const { handle, li, ul, cat } = dragState;
+  const { handle, li } = dragState;
+  const ul = li.parentElement;
   li.classList.remove("dragging");
+  li.style.transform = "";
+  li.style.position = "";
+  li.style.zIndex = "";
   handle.removeEventListener("pointermove", onDragPointerMove);
   handle.removeEventListener("pointerup", onDragPointerUp);
   handle.removeEventListener("pointercancel", onDragPointerUp);
-  const finalOrder = Array.from(ul.querySelectorAll(".fsl-item")).map((el) => el.dataset.id);
   dragState = null;
-  commitReorder(cat, finalOrder);
+
+  if (!ul) return;
+  const finalCat = ul.dataset.category;
+  const finalSec = ul.dataset.section || "";
+  const finalOrder = Array.from(ul.querySelectorAll(".fsl-item")).map((el) => el.dataset.id);
+  commitDragResult(finalCat, finalSec, finalOrder, li.dataset.id);
 }
 
 function attachDragHandlers(container) {
@@ -634,19 +740,21 @@ function describeActivity(entry) {
   const d = entry.details || {};
   switch (entry.action) {
     case "add":
-      return `${by} added <strong>${escapeHtml(d.name || "an item")}</strong>${d.category ? ` to ${escapeHtml(d.category)}` : ""}`;
+      return `${by} added <strong>${escapeHtml(d.name || "an item")}</strong>${d.category ? ` to ${escapeHtml(d.category)}` : ""}${d.section ? ` (${escapeHtml(d.section)})` : ""}`;
     case "delete":
       return `${by} removed <strong>${escapeHtml(d.name || "an item")}</strong>`;
     case "check":
       return `${by} checked off <strong>${escapeHtml(d.name || "an item")}</strong>`;
     case "uncheck":
       return `${by} un-checked <strong>${escapeHtml(d.name || "an item")}</strong>`;
+    case "move":
+      return `${by} moved <strong>${escapeHtml(d.name || "an item")}</strong> to ${escapeHtml(d.category || "a store")}${d.section ? ` (${escapeHtml(d.section)})` : ""}`;
     case "clear-checked":
       return `${by} cleared ${d.count || 0} checked item(s)`;
     case "rename-title":
       return `${by} renamed the list to "${escapeHtml(d.title || "")}"`;
     case "reorder":
-      return `${by} reordered items in ${escapeHtml(d.category || "a store")}`;
+      return `${by} reordered items in ${escapeHtml(d.category || "a store")}${d.section ? ` (${escapeHtml(d.section)})` : ""}`;
     default:
       return `${by} made a change`;
   }
@@ -786,15 +894,27 @@ function renderHeader() {
 }
 
 function groupByCategory(items) {
-  const map = new Map();
+  const catMap = new Map();
   for (const it of items) {
     const cat = it.category || DEFAULT_CATEGORY;
-    if (!map.has(cat)) map.set(cat, []);
-    map.get(cat).push(it);
+    if (!catMap.has(cat)) catMap.set(cat, new Map());
+    const secMap = catMap.get(cat);
+    const sec = it.section || "";
+    if (!secMap.has(sec)) secMap.set(sec, []);
+    secMap.get(sec).push(it);
   }
   // Categories keep a stable alphabetical order — being fully checked off no longer moves them.
-  const cats = [...map.keys()].sort((a, b) => a.localeCompare(b));
-  return cats.map((cat) => ({ cat, items: map.get(cat) }));
+  const cats = [...catMap.keys()].sort((a, b) => a.localeCompare(b));
+  return cats.map((cat) => {
+    const secMap = catMap.get(cat);
+    // Items with no section come first (unlabeled), then named sections alphabetically.
+    const secs = [...secMap.keys()].sort((a, b) => {
+      if (a === "") return -1;
+      if (b === "") return 1;
+      return a.localeCompare(b);
+    });
+    return { cat, sections: secs.map((sec) => ({ sec, items: secMap.get(sec) })) };
+  });
 }
 
 function formatQty(it) {
@@ -835,9 +955,10 @@ function renderList() {
   }
 
   container.innerHTML = grouped
-    .map(({ cat, items }) => {
+    .map(({ cat, sections }) => {
       const isCollapsed = !isSearching && state.collapsedCategories.has(cat);
-      const remainingInCat = items.filter((it) => !it.checked).length;
+      const allItemsInCat = sections.flatMap((s) => s.items);
+      const remainingInCat = allItemsInCat.filter((it) => !it.checked).length;
       return `
       <div>
         <button type="button" class="fsl-category-header ${isCollapsed ? "collapsed" : ""}" data-action="toggle-category" data-cat="${escapeHtml(cat)}">
@@ -848,36 +969,58 @@ function renderList() {
         ${
           isCollapsed
             ? ""
-            : `<ul class="fsl-list" data-category="${escapeHtml(cat)}">
-          ${items
-            .map(
-              (it) => `
-            <li class="fsl-item ${it.checked ? "checked" : ""}" data-id="${it.id}">
+            : sections
+                .map(({ sec, items }) => {
+                  const isSecCollapsed = !isSearching && sec && state.collapsedSections.has(sectionKey(cat, sec));
+                  const remainingInSec = items.filter((it) => !it.checked).length;
+                  return `
               ${
-                isSearching
-                  ? `<span style="width:16px;flex-shrink:0"></span>`
-                  : `<button type="button" class="fsl-drag-handle" aria-label="Drag to reorder">
-                       <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+                sec
+                  ? `<button type="button" class="fsl-section-header ${isSecCollapsed ? "collapsed" : ""}" data-action="toggle-section" data-cat="${escapeHtml(cat)}" data-sec="${escapeHtml(sec)}">
+                       <svg class="fsl-section-chevron" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg>
+                       <span>${escapeHtml(sec)}</span>
+                       <span class="fsl-section-count">${remainingInSec === 0 ? "all got" : `${remainingInSec} left`}</span>
                      </button>`
+                  : ""
               }
-              <button type="button" class="fsl-checkbox ${it.checked ? "checked" : ""}" data-action="toggle" data-id="${it.id}" aria-label="Toggle">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="${getComputedStyle(document.documentElement).getPropertyValue('--paper')}" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>
-              </button>
-              <div class="fsl-item-body">
-                <div class="fsl-item-line">
-                  <span class="fsl-item-name">${escapeHtml(it.name)}</span>
-                  ${formatQty(it) ? `<span class="fsl-item-qty">${formatQty(it)}</span>` : ""}
-                </div>
-                <div class="fsl-item-meta">${it.checked ? `got it — ${escapeHtml(it.checkedBy || "")}` : `added by ${escapeHtml(it.addedBy || "")}`}</div>
-              </div>
-              <button type="button" class="fsl-delete" data-action="delete" data-id="${it.id}" aria-label="Remove">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg>
-              </button>
-            </li>
-          `
-            )
-            .join("")}
-        </ul>`
+              ${
+                isSecCollapsed
+                  ? ""
+                  : `<ul class="fsl-list" data-category="${escapeHtml(cat)}" data-section="${escapeHtml(sec)}">
+                ${items
+                  .map(
+                    (it) => `
+                  <li class="fsl-item ${it.checked ? "checked" : ""}" data-id="${it.id}">
+                    ${
+                      isSearching
+                        ? `<span style="width:16px;flex-shrink:0"></span>`
+                        : `<button type="button" class="fsl-drag-handle" aria-label="Drag to reorder">
+                             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+                           </button>`
+                    }
+                    <button type="button" class="fsl-checkbox ${it.checked ? "checked" : ""}" data-action="toggle" data-id="${it.id}" aria-label="Toggle">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="${getComputedStyle(document.documentElement).getPropertyValue('--paper')}" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>
+                    </button>
+                    <div class="fsl-item-body">
+                      <div class="fsl-item-line">
+                        <span class="fsl-item-name">${escapeHtml(it.name)}</span>
+                        ${formatQty(it) ? `<span class="fsl-item-qty">${formatQty(it)}</span>` : ""}
+                      </div>
+                      <div class="fsl-item-meta">${it.checked ? `got it — ${escapeHtml(it.checkedBy || "")}` : `added by ${escapeHtml(it.addedBy || "")}`}</div>
+                    </div>
+                    <button type="button" class="fsl-delete" data-action="delete" data-id="${it.id}" aria-label="Remove">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg>
+                    </button>
+                  </li>
+                `
+                  )
+                  .join("")}
+              </ul>
+            `
+              }
+            `;
+                })
+                .join("")
         }
       </div>
     `;
@@ -893,6 +1036,9 @@ function renderList() {
   );
   container.querySelectorAll('[data-action="toggle-category"]').forEach((btn) =>
     btn.addEventListener("click", () => toggleCategoryCollapse(btn.dataset.cat))
+  );
+  container.querySelectorAll('[data-action="toggle-section"]').forEach((btn) =>
+    btn.addEventListener("click", () => toggleSectionCollapse(btn.dataset.cat, btn.dataset.sec))
   );
   if (!isSearching) attachDragHandlers(container);
 }
@@ -927,6 +1073,11 @@ function renderCategoryOptions() {
   const options = [...new Set([...usedCategories, ...SUGGESTED_CATEGORIES])];
   document.getElementById("fsl-category-options").innerHTML = options
     .map((c) => `<option value="${escapeHtml(c)}"></option>`)
+    .join("");
+
+  const usedSections = [...new Set(state.items.map((it) => it.section).filter(Boolean))];
+  document.getElementById("fsl-section-options").innerHTML = usedSections
+    .map((s) => `<option value="${escapeHtml(s)}"></option>`)
     .join("");
 }
 
