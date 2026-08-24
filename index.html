@@ -106,7 +106,7 @@
   .fsl-add-row { margin-bottom: 10px; }
   .fsl-add-row-name { margin-bottom: 10px; }
   .fsl-input-name-full { width: 100%; font-size: calc(15px * var(--font-scale)); border-bottom: 1px dotted var(--ink-muted); }
-  .fsl-add-row-qty { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .fsl-add-row-qty { display: flex; gap: 10px; align-items: center; justify-content: flex-start; margin-bottom: 10px; }
   .fsl-input-section { font-size: calc(12.5px * var(--font-scale)); color: var(--ink-muted); }
 
   .fsl-section-header {
@@ -725,7 +725,7 @@ function addItem() {
   saveItems([...state.items, item]);
   logActivity("add", { name: trimmed, category, section: section || null });
   nameInput.value = "";
-  qtyInput.value = "1";
+  qtyInput.value = "";
   unitSelect.value = "";
   nameInput.focus();
   // category and section fields are left as-is on purpose — the next item is often for the same store/aisle
@@ -1330,7 +1330,7 @@ function openAddItemModal() {
           <div class="fsl-add-row-qty">
             <div class="fsl-qty-stepper">
               <button type="button" class="fsl-qty-btn" id="fsl-qty-dec">−</button>
-              <input type="number" class="fsl-qty-val" id="fsl-qty-val" value="1" min="0.1" step="1" inputmode="decimal" />
+              <input type="number" class="fsl-qty-val" id="fsl-qty-val" placeholder="1" min="0.1" step="1" inputmode="decimal" />
               <button type="button" class="fsl-qty-btn" id="fsl-qty-inc">+</button>
             </div>
             <select class="fsl-unit-select" id="fsl-unit-select" aria-label="Unit"></select>
