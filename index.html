@@ -104,6 +104,9 @@
 
   .fsl-add-row, .fsl-add-row2, .fsl-add-row3 { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
   .fsl-add-row { margin-bottom: 10px; }
+  .fsl-add-row-name { margin-bottom: 10px; }
+  .fsl-input-name-full { width: 100%; font-size: calc(15px * var(--font-scale)); border-bottom: 1px dotted var(--ink-muted); }
+  .fsl-add-row-qty { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .fsl-input-section { font-size: calc(12.5px * var(--font-scale)); color: var(--ink-muted); }
 
   .fsl-section-header {
@@ -128,13 +131,13 @@
 
   .fsl-qty-stepper { display: flex; align-items: center; gap: 4px; font-size: calc(13px * var(--font-scale)); font-weight: 600; flex-shrink: 0; }
   .fsl-qty-btn {
-    width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper-2);
+    width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper-2);
     color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
-    font-size: 15px; line-height: 1; padding: 0;
+    font-size: 14px; line-height: 1; padding: 0;
   }
   .fsl-qty-btn:hover { background: var(--paper-3); }
   .fsl-qty-val {
-    width: 48px; text-align: center; font-family: 'JetBrains Mono', monospace; font-size: calc(13px * var(--font-scale)); font-weight: 600;
+    width: 38px; text-align: center; font-family: 'JetBrains Mono', monospace; font-size: calc(13px * var(--font-scale)); font-weight: 600;
     color: var(--ink); background: transparent; border: none; border-bottom: 1px dotted var(--ink-muted);
     -moz-appearance: textfield;
   }
@@ -142,7 +145,7 @@
   .fsl-qty-val:focus { outline: none; border-bottom: 1px dotted var(--pen-green); }
   .fsl-unit-select {
     font-family: 'JetBrains Mono', monospace; font-size: calc(12px * var(--font-scale)); color: var(--pen-green); background: var(--paper-2);
-    border: 1px solid var(--line); border-radius: 3px; padding: 5px 4px; outline: none; flex-shrink: 0;
+    border: 1px solid var(--line); border-radius: 3px; padding: 5px 2px; outline: none; flex-shrink: 0; max-width: 78px;
   }
 
   .fsl-search-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; position: relative; }
@@ -375,7 +378,7 @@
 // 1. PASTE YOUR FIREBASE CONFIG HERE (see README.md, Step 1)
 // ============================================================
 const firebaseConfig = {
-  apiKey: "AIzaSyD4Wnza9nG4KJokMCxhPo8KhfG9PZpaED0",
+   apiKey: "AIzaSyD4Wnza9nG4KJokMCxhPo8KhfG9PZpaED0",
 
     authDomain: "shopping-list-68121.firebaseapp.com",
 
@@ -1321,8 +1324,10 @@ function openAddItemModal() {
         </button>
         <h2>${t("addItemTitle")}</h2>
         <div class="fsl-modal-form-rows">
-          <div class="fsl-add-row">
-            <input id="fsl-new-item" class="fsl-input" placeholder="${t("itemNamePlaceholder")}" maxlength="80" />
+          <div class="fsl-add-row-name">
+            <input id="fsl-new-item" class="fsl-input fsl-input-name-full" placeholder="${t("itemNamePlaceholder")}" maxlength="80" />
+          </div>
+          <div class="fsl-add-row-qty">
             <div class="fsl-qty-stepper">
               <button type="button" class="fsl-qty-btn" id="fsl-qty-dec">−</button>
               <input type="number" class="fsl-qty-val" id="fsl-qty-val" value="1" min="0.1" step="1" inputmode="decimal" />
@@ -1464,12 +1469,17 @@ document.querySelectorAll("#fsl-lang-toggle button").forEach((btn) => {
 
 const searchInput = document.getElementById("fsl-search");
 const searchClearBtn = document.getElementById("fsl-search-clear");
+let searchDebounceTimer = null;
 searchInput.addEventListener("input", (e) => {
   state.searchQuery = e.target.value;
   searchClearBtn.style.display = state.searchQuery ? "flex" : "none";
-  renderList();
+  // Debounced on purpose: rebuilding the whole list on every keystroke was heavy enough
+  // to interfere with some mobile keyboards' cursor tracking mid-type.
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(renderList, 180);
 });
 searchClearBtn.addEventListener("click", () => {
+  clearTimeout(searchDebounceTimer);
   state.searchQuery = "";
   searchInput.value = "";
   searchClearBtn.style.display = "none";
