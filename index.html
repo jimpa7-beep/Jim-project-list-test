@@ -193,9 +193,9 @@
   .fsl-stamp-btn:active { transform: scale(0.97); }
 
   .fsl-category-header {
-    display: flex; align-items: center; gap: 8px; margin: 16px 0 2px; font-size: calc(11px * var(--font-scale));
-    letter-spacing: 0.12em; text-transform: uppercase; color: var(--pen-green); font-weight: 700;
-    width: 100%; background: none; border: none; padding: 4px 0; cursor: pointer; font-family: inherit;
+    display: flex; align-items: center; gap: 8px; margin: 18px 0 4px; font-size: calc(14px * var(--font-scale));
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--pen-green); font-weight: 700;
+    width: 100%; background: none; border: none; padding: 9px 0; cursor: pointer; font-family: inherit;
     text-align: left;
   }
   .fsl-category-header:first-child { margin-top: 0; }
@@ -1189,7 +1189,7 @@ function renderList() {
       return `
       <div>
         <button type="button" class="fsl-category-header ${isCollapsed ? "collapsed" : ""}" data-action="toggle-category" data-cat="${escapeHtml(cat)}">
-          <svg class="fsl-category-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg>
+          <svg class="fsl-category-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg>
           <span class="fsl-category-name">${escapeHtml(cat)}</span>
           <span class="fsl-category-count">${remainingInCat === 0 ? t("allGot") : t("itemsLeft", { count: remainingInCat })}</span>
         </button>
