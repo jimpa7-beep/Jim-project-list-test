@@ -1,4 +1,4 @@
-const CACHE_NAME = "family-list-shell-v11";
+const CACHE_NAME = "family-list-shell-v12";
 const SHELL_FILES = ["./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
